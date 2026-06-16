@@ -1,0 +1,21 @@
+# Configuration des en-têtes de sécurité pour Netlify
+[[headers]]
+  for = "/*"
+  [headers.values]
+    # Protection contre le Clickjacking
+    X-Frame-Options = "DENY"
+    
+    # Protection contre le MIME-type Sniffing
+    X-Content-Type-Options = "nosniff"
+    
+    # Stratégie de contrôle du référent
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    
+    # Content Security Policy (CSP)
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self';"
+    
+    # Désactivation des fonctionnalités de navigateur inutilisées par le portfolio
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    
+    # Forcer le protocole HTTPS via HSTS
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains; preload"
