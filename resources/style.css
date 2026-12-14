@@ -523,10 +523,7 @@ section { padding: 90px 40px; }
 
 .contact-wrapper {
     display: grid; grid-template-columns: 1fr 1fr;
-    gap: 64px; align-items: stretch;
-}
-.contact-wrapper > div:first-child {
-    display: flex; flex-direction: column; justify-content: space-between;
+    gap: 64px; align-items: start;
 }
 
 .contact-text { padding-top: 28px; }
