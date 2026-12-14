@@ -1,150 +1,247 @@
-const pageLoadTime = Date.now();
+(() => {
+    'use strict';
 
-    document.querySelectorAll('a[href^="#"]').forEach(a => {
-        a.addEventListener('click', e => {
-            const href = a.getAttribute('href');
-            if (href && href !== '#') {
-                const t = document.querySelector(href);
-                if (t) { e.preventDefault(); t.scrollIntoView({ behavior: 'smooth' }); }
+    const pageLoadTime = Date.now();
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const EMAIL_USER = 'guirejosue';
+    const EMAIL_DOMAIN = 'gmail.com';
+
+    /* ───── Année du footer ───── */
+    const yearEl = document.getElementById('year');
+    if (yearEl) yearEl.textContent = String(new Date().getFullYear());
+
+    /* ───── Menu mobile ───── */
+    const navToggle = document.querySelector('.nav-toggle');
+    const navLinks = document.getElementById('nav-links');
+
+    function setMenu(open) {
+        if (!navToggle || !navLinks) return;
+        navToggle.setAttribute('aria-expanded', String(open));
+        navToggle.setAttribute('aria-label', open ? 'Fermer le menu' : 'Ouvrir le menu');
+        navLinks.classList.toggle('open', open);
+    }
+
+    if (navToggle && navLinks) {
+        navToggle.addEventListener('click', () => {
+            setMenu(navToggle.getAttribute('aria-expanded') !== 'true');
+        });
+        navLinks.addEventListener('click', e => {
+            if (e.target.closest('a')) setMenu(false);
+        });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && navLinks.classList.contains('open')) {
+                setMenu(false);
+                navToggle.focus();
             }
+        });
+        document.addEventListener('click', e => {
+            if (navLinks.classList.contains('open') && !e.target.closest('nav')) setMenu(false);
+        });
+        window.matchMedia('(min-width: 901px)').addEventListener('change', e => {
+            if (e.matches) setMenu(false);
+        });
+    }
+
+    /* ───── Lien actif dans la nav ───── */
+    if ('IntersectionObserver' in window && navLinks) {
+        const linkFor = id => navLinks.querySelector(`a[href="#${id}"]`);
+        const sectionObs = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                const link = linkFor(entry.target.id);
+                if (!link) return;
+                if (entry.isIntersecting) {
+                    navLinks.querySelectorAll('a.active').forEach(a => a.classList.remove('active'));
+                    link.classList.add('active');
+                } else {
+                    link.classList.remove('active');
+                }
+            });
+        }, { rootMargin: '-50% 0px -50% 0px' });
+        document.querySelectorAll('main section[id]').forEach(s => sectionObs.observe(s));
+    }
+
+    /* ───── Apparition des cartes au scroll ───── */
+    if ('IntersectionObserver' in window && !reduceMotion.matches) {
+        const revealObs = new IntersectionObserver((entries, obs) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('is-visible');
+                    obs.unobserve(entry.target);
+                }
+            });
+        }, { threshold: 0.1 });
+        document.querySelectorAll('.exp-card, .proj-card, .skill-block').forEach(el => {
+            el.classList.add('reveal');
+            revealObs.observe(el);
+        });
+    }
+
+    /* ───── Effet 3D au survol (souris uniquement) ───── */
+    if (finePointer.matches && !reduceMotion.matches) {
+        document.querySelectorAll('.proj-card, .exp-card, .skill-block, .hero-avatar-card').forEach(card => {
+            card.addEventListener('mousemove', e => {
+                const rect = card.getBoundingClientRect();
+                const rotateY = ((e.clientX - rect.left) / rect.width - 0.5) * 12;
+                const rotateX = ((e.clientY - rect.top) / rect.height - 0.5) * -12;
+                card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateY(-5px)`;
+            });
+            card.addEventListener('mouseleave', () => {
+                // On retire le style inline : la transition CSS ramène la carte en douceur
+                card.style.transform = '';
+            });
+        });
+    }
+
+    /* ───── Fond de particules (Canvas 2D, sans dépendance) ───── */
+    const canvas = document.getElementById('bg-canvas');
+    const ctx = canvas && canvas.getContext('2d');
+    if (ctx) {
+        const COUNT = 3000;
+        const SPREAD = 80;
+        const CAMERA_Z = 15;
+        const FOV = 75 * Math.PI / 180;
+        const POINT_SIZE = 0.05;
+        const SPEED_Y = 0.03;   // rad/s
+        const SPEED_X = 0.012;  // rad/s
+
+        const pts = new Float32Array(COUNT * 3);
+        for (let i = 0; i < pts.length; i++) pts[i] = (Math.random() - 0.5) * SPREAD;
+
+        let w = 0, h = 0, focal = 0, halfH = 0;
+
+        function resize() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            w = window.innerWidth;
+            h = window.innerHeight;
+            canvas.width = Math.round(w * dpr);
+            canvas.height = Math.round(h * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            halfH = h / 2;
+            focal = halfH / Math.tan(FOV / 2);
+        }
+
+        function draw(t) {
+            const ry = t * SPEED_Y, rx = t * SPEED_X;
+            const cy = Math.cos(ry), sy = Math.sin(ry);
+            const cx = Math.cos(rx), sx = Math.sin(rx);
+            const halfW = w / 2;
+
+            ctx.clearRect(0, 0, w, h);
+            ctx.fillStyle = '#60a5fa';
+
+            for (let i = 0; i < pts.length; i += 3) {
+                const x = pts[i], y = pts[i + 1], z = pts[i + 2];
+                // Rotation Y puis X
+                const x1 = cy * x + sy * z;
+                const z1 = -sy * x + cy * z;
+                const y2 = cx * y - sx * z1;
+                const z2 = sx * y + cx * z1;
+
+                const d = CAMERA_Z - z2;
+                if (d < 0.1) continue;
+
+                const px = halfW + x1 * focal / d;
+                const py = halfH - y2 * focal / d;
+                if (px < -4 || px > w + 4 || py < -4 || py > h + 4) continue;
+
+                const s = Math.min(Math.max(POINT_SIZE * halfH / d, 0.6), 3);
+                ctx.fillRect(px - s / 2, py - s / 2, s, s);
+            }
+        }
+
+        let rafId = 0;
+        const start = performance.now();
+        function loop(now) {
+            draw((now - start) / 1000);
+            rafId = requestAnimationFrame(loop);
+        }
+
+        function run() {
+            cancelAnimationFrame(rafId);
+            if (reduceMotion.matches) draw(0);
+            else rafId = requestAnimationFrame(loop);
+        }
+
+        resize();
+        run();
+        window.addEventListener('resize', () => {
+            resize();
+            if (reduceMotion.matches) draw(0);
+        });
+        reduceMotion.addEventListener('change', run);
+    }
+
+    /* ───── Email : affichage au clic ───── */
+    document.querySelectorAll('.email-click-link').forEach(link => {
+        link.addEventListener('click', e => {
+            e.preventDefault();
+            const u = link.getAttribute('data-u');
+            const d = link.getAttribute('data-d');
+            if (!u || !d) return;
+            const email = `${u}@${d}`;
+            const display = link.querySelector('.email-display');
+            if (display) display.textContent = email;
+            setTimeout(() => { window.location.href = `mailto:${email}`; }, 150);
         });
     });
 
-    const obs = new IntersectionObserver(entries => {
-        entries.forEach(e => { if (e.isIntersecting) e.target.style.opacity = '1'; });
-    }, { threshold: 0.1 });
-    document.querySelectorAll('.exp-card, .proj-card, .skill-block').forEach(el => {
-        el.style.opacity = '0';
-        el.style.transition = 'opacity 0.5s ease';
-        obs.observe(el);
-    });
+    /* ───── Formulaire de contact (Netlify Forms) ───── */
+    const form = document.getElementById('contact-form');
+    if (form) {
+        const status = document.getElementById('form-status');
+        const submitBtn = form.querySelector('button[type="submit"]');
+        const btnLabel = submitBtn ? submitBtn.textContent.trim() : '';
 
-    document.querySelectorAll('.proj-card,.exp-card,.skill-block,.hero-avatar-card').forEach(card=>{
- card.addEventListener('mousemove',(e)=>{
-   const rect=card.getBoundingClientRect();
-   const x=e.clientX-rect.left;
-   const y=e.clientY-rect.top;
-   const rotateY=((x/rect.width)-0.5)*12;
-   const rotateX=((y/rect.height)-0.5)*-12;
-   card.style.transform=`perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateY(-5px)`;
- });
- card.addEventListener('mouseleave',()=>{
-   card.style.transform='perspective(1000px) rotateX(0) rotateY(0)';
- });
-});
+        const setStatus = (type, text) => {
+            if (!status) return;
+            status.className = `form-status ${type}`;
+            status.textContent = text;
+        };
 
-if (typeof THREE !== 'undefined') {
- const scene = new THREE.Scene();
- const camera = new THREE.PerspectiveCamera(75,window.innerWidth/window.innerHeight,0.1,1000);
- const renderer = new THREE.WebGLRenderer({canvas:document.getElementById('bg-canvas'),alpha:true});
+        const showSuccess = () => {
+            setStatus('success', 'Merci ! Votre message a bien été envoyé. Je vous réponds rapidement.');
+            form.reset();
+        };
 
- renderer.setSize(window.innerWidth,window.innerHeight);
+        form.addEventListener('submit', async e => {
+            e.preventDefault();
 
- const geometry=new THREE.BufferGeometry();
- const particles=3000;
- const positions=new Float32Array(particles*3);
+            // Anti-bot : champ piège rempli ou envoi trop rapide → faux succès silencieux
+            const trap = form.querySelector('[name="bot-field"]');
+            if ((trap && trap.value !== '') || (Date.now() - pageLoadTime) < 3000) {
+                showSuccess();
+                return;
+            }
 
- for(let i=0;i<particles*3;i++){
-  positions[i]=(Math.random()-0.5)*80;
- }
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Envoi en cours…';
+            }
+            setStatus('', '');
 
- geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));
-
- const material=new THREE.PointsMaterial({
-  size:0.05,
-  color:'#60a5fa'
- });
-
- const points=new THREE.Points(geometry,material);
- scene.add(points);
-
- camera.position.z=15;
-
- function animate(){
-  requestAnimationFrame(animate);
-  points.rotation.y+=0.0005;
-  points.rotation.x+=0.0002;
-  renderer.render(scene,camera);
- }
-
- animate();
-
- window.addEventListener('resize',()=>{
-  camera.aspect=window.innerWidth/window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth,window.innerHeight);
- });
-} else {
- console.warn("Three.js n'est pas défini. L'animation d'arrière-plan est désactivée.");
-}
-
-// Obfuscation des emails au clic et affichage dynamique
-document.querySelectorAll('.email-click-link').forEach(link => {
- link.addEventListener('click', (e) => {
-  e.preventDefault();
-  const u = link.getAttribute('data-u');
-  const d = link.getAttribute('data-d');
-  if (u && d) {
-   const email = `${u}@${d}`;
-   
-   // Affiche l'email complet dans le lien si une zone d'affichage existe
-   const displaySpan = link.querySelector('.email-display');
-   if (displaySpan) {
-    displaySpan.textContent = email;
-   }
-   
-   // Ouvre le client mail après un court délai pour laisser l'affichage se mettre à jour
-   setTimeout(() => {
-    window.location.href = `mailto:${email}`;
-   }, 150);
-  }
- });
-});
-
-// Gestion sécurisée et dynamique du formulaire de contact
-const contactSubmit = document.getElementById('contact-submit');
-if (contactSubmit) {
- contactSubmit.addEventListener('click', (e) => {
-  e.preventDefault();
-
-  // 1. Détection de bot par Honeypot
-  const honeypot = document.getElementById('contact-honeypot');
-  if (honeypot && honeypot.value !== '') {
-   console.warn("Soumission bloquée (Honeypot rempli).");
-   alert('Votre message a été envoyé avec succès !');
-   return;
-  }
-
-  // 2. Détection de bot par temporisation (soumission en moins de 3 secondes après chargement)
-  const timeElapsed = (Date.now() - pageLoadTime) / 1000;
-  if (timeElapsed < 3.0) {
-   console.warn(`Soumission bloquée (Trop rapide: ${timeElapsed}s).`);
-   alert('Votre message a été envoyé avec succès !');
-   return;
-  }
-
-  const nameInput = document.getElementById('contact-name');
-  const emailInput = document.getElementById('contact-email');
-  const messageInput = document.getElementById('contact-message');
-  
-  if (nameInput && emailInput && messageInput) {
-   const name = nameInput.value.trim();
-   const email = emailInput.value.trim();
-   const message = messageInput.value.trim();
-   
-   if (!name || !email || !message) {
-    alert('Veuillez remplir tous les champs avant d\'envoyer le message.');
-    return;
-   }
-   
-   const u = 'guirejosue';
-   const d = 'gmail.com';
-   const recipient = `${u}@${d}`;
-   
-   const subject = encodeURIComponent(`Contact depuis le Portfolio - ${name}`);
-   const body = encodeURIComponent(`Nom : ${name}\nEmail : ${email}\n\nMessage :\n${message}`);
-   
-   window.location.href = `mailto:${recipient}?subject=${subject}&body=${body}`;
-  }
- });
-}
+            try {
+                const res = await fetch('/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams(new FormData(form)).toString()
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                showSuccess();
+            } catch (err) {
+                const email = `${EMAIL_USER}@${EMAIL_DOMAIN}`;
+                setStatus('error', '');
+                status.append("L'envoi a échoué. Vous pouvez m'écrire directement à ");
+                const a = document.createElement('a');
+                a.href = `mailto:${email}`;
+                a.textContent = email;
+                status.append(a, '.');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = btnLabel;
+                }
+            }
+        });
+    }
+})();
