@@ -244,4 +244,23 @@
             }
         });
     }
+    /* ───── Visionneuse des captures mobiles ───── */
+    const lightbox = document.getElementById('lightbox');
+    const lightboxImg = document.getElementById('lightbox-img');
+    const lightboxCaption = document.getElementById('lightbox-caption');
+    if (lightbox && lightboxImg && lightboxCaption && typeof lightbox.showModal === 'function') {
+        document.querySelectorAll('.proj-shot').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const img = btn.querySelector('img');
+                lightboxImg.src = btn.getAttribute('data-full') || (img ? img.src : '');
+                lightboxImg.alt = img ? img.alt : '';
+                lightboxCaption.textContent = btn.getAttribute('data-caption') || '';
+                lightbox.showModal();
+            });
+        });
+        lightbox.querySelector('.lightbox-close')?.addEventListener('click', () => lightbox.close());
+        lightbox.addEventListener('click', e => {
+            if (e.target === lightbox) lightbox.close();
+        });
+    }
 })();
